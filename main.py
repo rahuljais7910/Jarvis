@@ -18,14 +18,22 @@ HTML_PAGE = """
 <title>Mini Jarvis</title>
 <style>
   body { font-family: sans-serif; background: #0f172a; color: #f8fafc; margin: 0; display: flex; flex-direction: column; height: 100vh; }
-  header { background: #1e293b; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; font-weight: bold; font-size: 18px; border-bottom: 1px solid #334155; }
-  #voiceToggle { background: #334155; color: #f8fafc; border: none; padding: 6px 12px; border-radius: 14px; font-size: 13px; cursor: pointer; }
+  header { background: #1e293b; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; font-weight: bold; font-size: 17px; border-bottom: 1px solid #334155; }
+  .header-btns { display: flex; gap: 8px; }
+  .top-btn { background: #334155; color: #f8fafc; border: none; padding: 6px 11px; border-radius: 14px; font-size: 13px; cursor: pointer; }
+  #voicePanel { display: none; background: #172033; padding: 12px 14px; border-bottom: 1px solid #334155; font-size: 13px; }
+  #voicePanel.open { display: block; }
+  .ctrl-row { margin-bottom: 10px; }
+  .ctrl-row label { display: block; margin-bottom: 4px; color: #cbd5e1; }
+  select, input[type="range"] { width: 100%; }
+  select { padding: 7px; border-radius: 8px; background: #0f172a; color: #f8fafc; border: 1px solid #475569; }
+  #testVoiceBtn { background: #0284c7; color: #fff; border: none; padding: 7px 12px; border-radius: 8px; cursor: pointer; font-weight: bold; }
   #chat { flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 10px; }
   .msg { max-width: 80%; padding: 10px 14px; border-radius: 14px; line-height: 1.4; white-space: pre-wrap; }
   .user { background: #2563eb; align-self: flex-end; border-bottom-right-radius: 4px; }
   .bot { background: #1e293b; align-self: flex-start; border-bottom-left-radius: 4px; border: 1px solid #334155; }
   form { display: flex; padding: 10px; background: #1e293b; gap: 8px; border-top: 1px solid #334155; }
-  input { flex: 1; padding: 12px; border-radius: 20px; border: none; outline: none; background: #0f172a; color: white; font-size: 15px; }
+  input[type="text"] { flex: 1; padding: 12px; border-radius: 20px; border: none; outline: none; background: #0f172a; color: white; font-size: 15px; }
   button.action { padding: 0 15px; border-radius: 20px; border: none; background: #2563eb; color: white; font-weight: bold; cursor: pointer; font-size: 15px; }
   #micBtn { background: #059669; }
   #micBtn.listening { background: #dc2626; }
@@ -34,14 +42,35 @@ HTML_PAGE = """
 <body>
 <header>
   <span>🤖 Mini Jarvis</span>
-  <button id="voiceToggle" type="button">🔊 Awaz: ON</button>
+  <div class="header-btns">
+    <button id="settingsBtn" class="top-btn" type="button">⚙️ Awaz Set</button>
+    <button id="voiceToggle" class="top-btn" type="button">🔊 ON</button>
+  </div>
 </header>
-<div id="chat">
-  <div class="msg bot">Namaste! Main Mini Jarvis hoon. Mic dabakar boliye ya type kijiye.</div>
+
+<div id="voicePanel">
+  <div class="ctrl-row">
+    <label for="voiceSelect">Awaz chunein:</label>
+    <select id="voiceSelect"></select>
+  </div>
+  <div class="ctrl-row">
+    <label for="pitchRange">Pitch (Bhaari / Patli): <span id="pitchVal">1.0</span></label>
+    <input id="pitchRange" type="range" min="0.6" max="1.6" step="0.05" value="1.0" />
+  </div>
+  <div class="ctrl-row">
+    <label for="rateRange">Speed (Gati): <span id="rateVal">1.0</span></label>
+    <input id="rateRange" type="range" min="0.7" max="1.4" step="0.05" value="1.0" />
+  </div>
+  <button id="testVoiceBtn" type="button">▶ Awaz Check Karein</button>
 </div>
+
+<div id="chat">
+  <div class="msg bot">Namaste! Main Mini Jarvis hoon. Upar "Awaz Set" se apni pasand ki awaz chuniye ya mic dabakar boliye.</div>
+</div>
+
 <form id="form">
   <button id="micBtn" class="action" type="button" title="Boliye">🎤</button>
-  <input id="input" placeholder="Boliye ya likhiye..." autocomplete="off" required />
+  <input id="input" type="text" placeholder="Boliye ya likhiye..." autocomplete="off" required />
   <button class="action" type="submit">Bhejein</button>
 </form>
 
@@ -51,26 +80,104 @@ const form = document.getElementById('form');
 const input = document.getElementById('input');
 const micBtn = document.getElementById('micBtn');
 const voiceToggle = document.getElementById('voiceToggle');
+const settingsBtn = document.getElementById('settingsBtn');
+const voicePanel = document.getElementById('voicePanel');
+const voiceSelect = document.getElementById('voiceSelect');
+const pitchRange = document.getElementById('pitchRange');
+const rateRange = document.getElementById('rateRange');
+const pitchVal = document.getElementById('pitchVal');
+const rateVal = document.getElementById('rateVal');
+const testVoiceBtn = document.getElementById('testVoiceBtn');
 
-let speakEnabled = true;
+let speakEnabled = localStorage.getItem('jarvis_speak') !== 'off';
+let voices = [];
+
+function updateToggleUI() {
+  voiceToggle.textContent = speakEnabled ? '🔊 ON' : '🔇 OFF';
+}
+updateToggleUI();
 
 voiceToggle.onclick = () => {
   speakEnabled = !speakEnabled;
-  voiceToggle.textContent = speakEnabled ? '🔊 Awaz: ON' : '🔇 Awaz: OFF';
+  localStorage.setItem('jarvis_speak', speakEnabled ? 'on' : 'off');
+  updateToggleUI();
   if (!speakEnabled && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
 };
 
-function speakText(text) {
-  if (!speakEnabled || !('speechSynthesis' in window)) return;
+settingsBtn.onclick = () => {
+  voicePanel.classList.toggle('open');
+  populateVoices();
+};
+
+function populateVoices() {
+  if (!('speechSynthesis' in window)) return;
+  voices = window.speechSynthesis.getVoices();
+  const savedVoice = localStorage.getItem('jarvis_voice');
+  voiceSelect.innerHTML = '';
+
+  voices.forEach((v) => {
+    const opt = document.createElement('option');
+    opt.value = v.name;
+    opt.textContent = `${v.name} (${v.lang})`;
+    if (savedVoice && v.name === savedVoice) {
+      opt.selected = true;
+    }
+    voiceSelect.appendChild(opt);
+  });
+
+  if (!savedVoice && voices.length > 0) {
+    const hindiVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith('hi'));
+    if (hindiVoice) voiceSelect.value = hindiVoice.name;
+  }
+}
+
+if ('speechSynthesis' in window) {
+  populateVoices();
+  window.speechSynthesis.onvoiceschanged = populateVoices;
+}
+
+const savedPitch = localStorage.getItem('jarvis_pitch');
+const savedRate = localStorage.getItem('jarvis_rate');
+if (savedPitch) { pitchRange.value = savedPitch; pitchVal.textContent = savedPitch; }
+if (savedRate) { rateRange.value = savedRate; rateVal.textContent = savedRate; }
+
+voiceSelect.onchange = () => {
+  localStorage.setItem('jarvis_voice', voiceSelect.value);
+};
+
+pitchRange.oninput = () => {
+  pitchVal.textContent = pitchRange.value;
+  localStorage.setItem('jarvis_pitch', pitchRange.value);
+};
+
+rateRange.oninput = () => {
+  rateVal.textContent = rateRange.value;
+  localStorage.setItem('jarvis_rate', rateRange.value);
+};
+
+function speakText(text, force = false) {
+  if ((!speakEnabled && !force) || !('speechSynthesis' in window)) return;
   window.speechSynthesis.cancel();
   const cleanText = text.replace(/[*#_`]/g, '');
   const utter = new SpeechSynthesisUtterance(cleanText);
-  utter.lang = 'hi-IN';
-  utter.rate = 1.0;
+
+  const selected = voices.find(v => v.name === voiceSelect.value);
+  if (selected) {
+    utter.voice = selected;
+    utter.lang = selected.lang;
+  } else {
+    utter.lang = 'hi-IN';
+  }
+  utter.pitch = parseFloat(pitchRange.value) || 1.0;
+  utter.rate = parseFloat(rateRange.value) || 1.0;
   window.speechSynthesis.speak(utter);
 }
+
+testVoiceBtn.onclick = () => {
+  speakText('Hello! Main Mini Jarvis hoon, kya yeh awaz aapko pasand aayi?', true);
+};
 
 function addMsg(text, cls) {
   const div = document.createElement('div');
@@ -106,7 +213,6 @@ form.onsubmit = (e) => {
   sendMessage(input.value.trim());
 };
 
-// Speech Recognition (Mic)
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (SpeechRecognition) {
   const recognition = new SpeechRecognition();
