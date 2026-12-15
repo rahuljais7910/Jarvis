@@ -1,6 +1,6 @@
 import os
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
 from google import genai
 
@@ -9,12 +9,45 @@ app = FastAPI(title="Mini Jarvis")
 class ChatRequest(BaseModel):
     message: str
 
+MANIFEST_DATA = {
+    "name": "Mini Jarvis",
+    "short_name": "Mini Jarvis",
+    "start_url": "/",
+    "display": "standalone",
+    "background_color": "#0f172a",
+    "theme_color": "#0f172a",
+    "orientation": "portrait",
+    "icons": [
+        {
+            "src": "https://cdn-icons-png.flaticon.com/512/4712/4712109.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        }
+    ]
+}
+
+SW_JS = """
+self.addEventListener('install', (event) => {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener('fetch', (event) => {
+  event.respondWith(fetch(event.request));
+});
+"""
+
 HTML_PAGE = """
 <!DOCTYPE html>
 <html lang="hi">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="/manifest.json">
 <title>Mini Jarvis</title>
 <style>
   body { font-family: sans-serif; background: #0f172a; color: #f8fafc; margin: 0; display: flex; flex-direction: column; height: 100vh; }
@@ -75,6 +108,12 @@ HTML_PAGE = """
 </form>
 
 <script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+
 const chat = document.getElementById('chat');
 const form = document.getElementById('form');
 const input = document.getElementById('input');
@@ -253,6 +292,14 @@ if (SpeechRecognition) {
 @app.get("/", response_class=HTMLResponse)
 def home():
     return HTML_PAGE
+
+@app.get("/manifest.json")
+def manifest():
+    return JSONResponse(MANIFEST_DATA, media_type="application/manifest+json")
+
+@app.get("/sw.js")
+def service_worker():
+    return Response(SW_JS, media_type="application/javascript")
 
 @app.post("/chat")
 def chat(req: ChatRequest):
